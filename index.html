@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Heart Rate Monitor</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="toast" class="toast" hidden></div>
+
+<main>
+
+<!-- ============ WORKOUT ============ -->
+<section id="tab-workout" class="tab active">
+  <div class="conn">
+    <div class="chip"><span id="dot" class="dot off"></span><span id="connText">Not connected</span><span id="batt" class="muted"></span></div>
+    <button id="btnConnect" class="btn primary sm">Connect</button>
+  </div>
+  <button id="btnDemo" class="link">Try demo mode (simulated heart rate)</button>
+
+  <div id="supportMsg" class="notice warn" hidden>This browser can't use Bluetooth. Open this page in Chrome on Android (the address must start with https). You can still try demo mode.</div>
+
+  <div id="draftBox" class="notice" hidden>
+    <div id="draftText"></div>
+    <div class="row"><button id="draftSave" class="btn sm primary">Save it</button><button id="draftDiscard" class="btn sm">Discard</button></div>
+  </div>
+
+  <div id="alertBanner" class="alert" hidden></div>
+
+  <div id="hrCard" class="card hr">
+    <div class="bpmwrap"><span id="bpm">--</span><span class="unit">bpm</span></div>
+    <div id="zoneLabel" class="zonelabel">Connect a sensor to begin</div>
+    <div id="targetLine" class="muted small center" hidden></div>
+    <div id="zoneBar" class="zonebar"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="card">
+    <div class="graphhead">
+      <span class="muted small">Heart rate</span>
+      <div class="seg" id="winSeg">
+        <button data-w="120">2m</button><button data-w="300" class="on">5m</button><button data-w="900">15m</button><button data-w="0">All</button>
+      </div>
+    </div>
+    <canvas id="liveGraph"></canvas>
+  </div>
+
+  <div class="card timers">
+    <div><div class="lbl" id="wLbl">Workout</div><div id="wTime" class="big">0:00</div></div>
+    <div><div class="lbl">Lap <span id="lapNo"></span></div><div id="lTime" class="big">0:00</div></div>
+  </div>
+
+  <div class="statsrow">
+    <div><div class="lbl">Avg</div><div id="sAvg" class="med">--</div></div>
+    <div><div class="lbl">Max</div><div id="sMax" class="med">--</div></div>
+    <div><div class="lbl">Min</div><div id="sMin" class="med">--</div></div>
+  </div>
+
+  <div class="btns">
+    <button id="btnStart" class="btn go lg">Start workout</button>
+    <button id="btnLap" class="btn primary lg" hidden>Lap</button>
+    <button id="btnStop" class="btn stop lg" hidden>Stop</button>
+    <button id="btnResume" class="btn go lg" hidden>Resume</button>
+    <button id="btnSave" class="btn primary lg" hidden>Save</button>
+  </div>
+  <div class="center"><button id="btnDiscard" class="link" hidden>Discard workout without saving</button></div>
+
+  <div class="card" id="lapCard" hidden>
+    <table id="lapTable" class="tbl"></table>
+  </div>
+</section>
+
+<!-- ============ HISTORY ============ -->
+<section id="tab-history" class="tab">
+  <div id="histMain">
+    <div class="row toolbar">
+      <button id="btnExportAll" class="btn sm">Export all (CSV)</button>
+      <button id="btnBackup" class="btn sm">Backup</button>
+      <label class="btn sm">Restore<input type="file" id="fileRestore" accept=".json,application/json" hidden></label>
+    </div>
+    <div id="histList"></div>
+    <p id="histEmpty" class="muted center" hidden>No workouts yet. Start one on the Workout tab.</p>
+  </div>
+  <div id="histDetail" hidden></div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section id="tab-settings" class="tab">
+  <div class="card">
+    <h3>Heart rate zones</h3>
+    <p class="muted small">Lower limit of each zone in bpm. Zone 5 has no upper limit.</p>
+    <div class="zrow"><span class="zdot" style="background:#94a3b8"></span><label for="zin1">Zone 1 · Warm Up</label><input id="zin1" type="number" inputmode="numeric" min="30" max="250"><span class="zrange" id="zr1"></span></div>
+    <div class="zrow"><span class="zdot" style="background:#3b82f6"></span><label for="zin2">Zone 2 · Easy</label><input id="zin2" type="number" inputmode="numeric" min="30" max="250"><span class="zrange" id="zr2"></span></div>
+    <div class="zrow"><span class="zdot" style="background:#22c55e"></span><label for="zin3">Zone 3 · Aerobic</label><input id="zin3" type="number" inputmode="numeric" min="30" max="250"><span class="zrange" id="zr3"></span></div>
+    <div class="zrow"><span class="zdot" style="background:#f59e0b"></span><label for="zin4">Zone 4 · Threshold</label><input id="zin4" type="number" inputmode="numeric" min="30" max="250"><span class="zrange" id="zr4"></span></div>
+    <div class="zrow"><span class="zdot" style="background:#ef4444"></span><label for="zin5">Zone 5 · Maximum</label><input id="zin5" type="number" inputmode="numeric" min="30" max="250"><span class="zrange" id="zr5"></span></div>
+    <button id="zReset" class="btn sm">Reset to defaults (89 / 106 / 124 / 142 / 159)</button>
+  </div>
+
+  <div class="card">
+    <h3>Alerts</h3>
+    <label class="chk"><input type="checkbox" id="aOn"> Alert when outside target zone (only while a workout is running)</label>
+    <div class="grid2">
+      <label>Target from zone
+        <select id="aLo"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+      </label>
+      <label>to zone
+        <select id="aHi"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+      </label>
+      <label>Wait before alerting (s)<input id="aDelay" type="number" inputmode="numeric" min="0" max="120"></label>
+      <label>Repeat every (s)<input id="aRepeat" type="number" inputmode="numeric" min="5" max="300"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="aSound"> Sound</label>
+    <label class="chk"><input type="checkbox" id="aVib"> Vibration</label>
+    <button id="aTest" class="btn sm">Test alert</button>
+  </div>
+
+  <div class="card">
+    <h3>Display</h3>
+    <label class="chk"><input type="checkbox" id="keepAwake"> Keep screen on while connected</label>
+    <p class="muted small">Needed for reliable Bluetooth: Android may pause the connection when the screen turns off.</p>
+  </div>
+
+  <div class="card">
+    <h3>Data</h3>
+    <p id="storeInfo" class="muted small"></p>
+    <div class="row">
+      <button id="btnInstall" class="btn sm" hidden>Install app</button>
+      <button id="btnWipe" class="btn sm danger">Delete all workouts</button>
+    </div>
+  </div>
+  <p class="muted small center">Heart Rate Monitor · data stays on this phone</p>
+</section>
+
+</main>
+
+<nav id="nav">
+  <button data-tab="workout" class="on">Workout</button>
+  <button data-tab="history">History</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+
+<script src="app.js"></script>
+</body>
+</html>
