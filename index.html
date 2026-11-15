@@ -21,7 +21,12 @@
     <div class="chip"><span id="dot" class="dot off"></span><span id="connText">Not connected</span><span id="batt" class="muted"></span></div>
     <button id="btnConnect" class="btn primary sm">Connect</button>
   </div>
-  <button id="btnDemo" class="link">Try demo mode (simulated heart rate)</button>
+  <div class="row linkrow">
+    <button id="btnDemo" class="link">Demo mode</button>
+    <button id="btnAllDev" class="link">Show all Bluetooth devices</button>
+    <button id="btnArrange" class="link">Arrange layout</button>
+    <button id="btnLayoutReset" class="link" hidden>Reset order</button>
+  </div>
 
   <div id="supportMsg" class="notice warn" hidden>This browser can't use Bluetooth. Open this page in Chrome on Android (the address must start with https). You can still try demo mode.</div>
 
@@ -32,13 +37,17 @@
 
   <div id="alertBanner" class="alert" hidden></div>
 
+  <div id="blocks">
+  <div class="blk" data-block="hr">
   <div id="hrCard" class="card hr">
     <div class="bpmwrap"><span id="bpm">--</span><span class="unit">bpm</span></div>
     <div id="zoneLabel" class="zonelabel">Connect a sensor to begin</div>
     <div id="targetLine" class="muted small center" hidden></div>
     <div id="zoneBar" class="zonebar"><i></i><i></i><i></i><i></i><i></i></div>
   </div>
+  </div>
 
+  <div class="blk" data-block="graph">
   <div class="card">
     <div class="graphhead">
       <span class="muted small">Heart rate</span>
@@ -48,18 +57,24 @@
     </div>
     <canvas id="liveGraph"></canvas>
   </div>
+  </div>
 
+  <div class="blk" data-block="timers">
   <div class="card timers">
     <div><div class="lbl" id="wLbl">Workout</div><div id="wTime" class="big">0:00</div></div>
     <div><div class="lbl">Lap <span id="lapNo"></span></div><div id="lTime" class="big">0:00</div></div>
   </div>
+  </div>
 
+  <div class="blk" data-block="stats">
   <div class="statsrow">
     <div><div class="lbl">Avg</div><div id="sAvg" class="med">--</div></div>
     <div><div class="lbl">Max</div><div id="sMax" class="med">--</div></div>
     <div><div class="lbl">Min</div><div id="sMin" class="med">--</div></div>
   </div>
+  </div>
 
+  <div class="blk" data-block="buttons">
   <div class="btns">
     <button id="btnStart" class="btn go lg">Start workout</button>
     <button id="btnLap" class="btn primary lg" hidden>Lap</button>
@@ -68,9 +83,13 @@
     <button id="btnSave" class="btn primary lg" hidden>Save</button>
   </div>
   <div class="center"><button id="btnDiscard" class="link" hidden>Discard workout without saving</button></div>
+  </div>
 
+  <div class="blk" data-block="laps">
   <div class="card" id="lapCard" hidden>
     <table id="lapTable" class="tbl"></table>
+  </div>
+  </div>
   </div>
 </section>
 

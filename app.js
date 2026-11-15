@@ -42,8 +42,17 @@ const ZC = ['#64748b', '#94a3b8', '#3b82f6', '#22c55e', '#f59e0b', '#ef4444'];
 const DEFAULTS = {
   zones: [89, 106, 124, 142, 159],
   alert: { on: true, lo: 2, hi: 2, delay: 10, repeat: 20, sound: true, vibrate: true },
-  keepAwake: true
+  keepAwake: true,
+  layout: { order: ['hr', 'graph', 'timers', 'stats', 'buttons', 'laps'], hidden: [] }
 };
+const BLOCKS = { hr: 'Heart rate', graph: 'Graph', timers: 'Timers', stats: 'Avg / Max / Min', buttons: 'Buttons', laps: 'Lap table' };
+function normLayout(l) {
+  const ids = Object.keys(BLOCKS);
+  const order = Array.isArray(l && l.order) ? l.order.filter(i => ids.includes(i)) : [];
+  ids.forEach(i => { if (!order.includes(i)) order.push(i); });
+  const hidden = Array.isArray(l && l.hidden) ? l.hidden.filter(i => ids.includes(i) && i !== 'buttons') : [];
+  return { order: Array.from(new Set(order)), hidden };
+}
 
 function loadSettings() {
   const s = clone(DEFAULTS);
@@ -53,6 +62,7 @@ function loadSettings() {
       if (Array.isArray(j.zones) && j.zones.length === 5 && j.zones.every(n => Number(n) > 0)) s.zones = j.zones.map(Number);
       if (j.alert) Object.assign(s.alert, j.alert);
       if (typeof j.keepAwake === 'boolean') s.keepAwake = j.keepAwake;
+      s.layout = normLayout(j.layout);
     }
   } catch (e) { /* ignore */ }
   return s;
@@ -205,23 +215,28 @@ async function attach() {
   renderConn();
 }
 
-async function connect() {
+async function connect(showAll) {
   if (!navigator.bluetooth) { toast('Bluetooth is not available in this browser'); return; }
   unlockAudio();
+  let picked = false;
   try {
     st.status = 'choosing'; renderConn();
-    const dev = await navigator.bluetooth.requestDevice({
-      filters: [{ services: ['heart_rate'] }],
-      optionalServices: ['battery_service']
-    });
+    const dev = await navigator.bluetooth.requestDevice(showAll
+      ? { acceptAllDevices: true, optionalServices: ['heart_rate', 'battery_service'] }
+      : { filters: [{ services: ['heart_rate'] }], optionalServices: ['battery_service'] });
+    picked = true;
     st.manual = false;
     if (st.device) st.device.removeEventListener('gattserverdisconnected', onDisc);
     st.device = dev;
     dev.addEventListener('gattserverdisconnected', onDisc);
     await attach();
   } catch (e) {
+    st.manual = true; // do not auto-retry a failed first connection
+    try { if (st.device && st.device.gatt && st.device.gatt.connected) st.device.gatt.disconnect(); } catch (x) { /* ignore */ }
     st.status = 'idle'; renderConn();
-    if (e && e.name !== 'NotFoundError') toast(`Couldn't connect: ${e.message || e}`);
+    if (!picked && e && e.name === 'NotFoundError') return; // picker was closed
+    const msg = (e && e.message) || String(e);
+    toast(/service/i.test(msg) ? "That device doesn't offer heart rate. On the watch, turn on Broadcast Heart Rate." : `Couldn't connect: ${msg}`);
   }
 }
 
@@ -524,6 +539,7 @@ function renderConn() {
   btn.textContent = s === 'idle' ? 'Connect' : s === 'choosing' ? 'Choosing…' : 'Disconnect';
   btn.disabled = s === 'choosing';
   $('#btnDemo').hidden = s !== 'idle';
+  $('#btnAllDev').hidden = s !== 'idle';
 }
 
 function renderLive(withGraph) {
@@ -769,6 +785,45 @@ let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#btnInstall').hidden = false; });
 window.addEventListener('appinstalled', () => { $('#btnInstall').hidden = true; });
 
+/* ---------- arrange layout ---------- */
+let arranging = false;
+function moveBlock(id, d) {
+  const o = S.layout.order, i = o.indexOf(id), j = i + d;
+  if (i < 0 || j < 0 || j >= o.length) return;
+  [o[i], o[j]] = [o[j], o[i]];
+  saveSettings(); applyLayout();
+}
+function toggleBlock(id) {
+  const h = S.layout.hidden, i = h.indexOf(id);
+  if (i >= 0) h.splice(i, 1); else h.push(id);
+  saveSettings(); applyLayout();
+}
+function applyLayout() {
+  const box = $('#blocks'); if (!box) return;
+  const L = S.layout;
+  L.order.forEach(id => { const el = $(`.blk[data-block="${id}"]`); if (el) box.appendChild(el); });
+  $$('.arrbar').forEach(x => x.remove());
+  L.order.forEach((id, i) => {
+    const el = $(`.blk[data-block="${id}"]`); if (!el) return;
+    const hid = L.hidden.includes(id);
+    el.hidden = hid && !arranging;
+    el.classList.toggle('dim', hid && arranging);
+    if (!arranging) return;
+    const bar = document.createElement('div'); bar.className = 'arrbar';
+    const name = document.createElement('b'); name.textContent = BLOCKS[id]; bar.appendChild(name);
+    const g = document.createElement('div'); g.className = 'row';
+    const mk = (txt, fn, dis) => { const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = txt; b.disabled = !!dis; b.onclick = fn; g.appendChild(b); };
+    mk('↑', () => moveBlock(id, -1), i === 0);
+    mk('↓', () => moveBlock(id, 1), i === L.order.length - 1);
+    if (id !== 'buttons') mk(hid ? 'Show' : 'Hide', () => toggleBlock(id));
+    bar.appendChild(g);
+    el.insertBefore(bar, el.firstChild);
+  });
+  $('#btnArrange').textContent = arranging ? 'Done' : 'Arrange layout';
+  $('#btnLayoutReset').hidden = !arranging;
+  drawLive();
+}
+
 /* ---------- tabs ---------- */
 function showTab(name) {
   $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
@@ -785,6 +840,9 @@ async function init() {
 
   $('#btnConnect').onclick = () => (st.status === 'idle' ? connect() : disconnect());
   $('#btnDemo').onclick = startDemo;
+  $('#btnAllDev').onclick = () => connect(true);
+  $('#btnArrange').onclick = () => { arranging = !arranging; applyLayout(); };
+  $('#btnLayoutReset').onclick = () => { S.layout = clone(DEFAULTS.layout); saveSettings(); applyLayout(); };
   $('#btnStart').onclick = startWorkout;
   $('#btnLap').onclick = doLap;
   $('#btnStop').onclick = pauseWorkout;
@@ -820,6 +878,7 @@ async function init() {
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
+  applyLayout();
   window.addEventListener('resize', () => { drawLive(); drawDetail(); });
   window.addEventListener('pagehide', saveDraft);
   setInterval(tick, 1000);
