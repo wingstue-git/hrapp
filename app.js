@@ -298,10 +298,49 @@ async function connectSaved(silent) {
   }
 }
 
+/* ---------- auto-connect when the remembered sensor appears ---------- */
+st.watching = false; st.userOff = false; st.autoWait = 0;
+function autoWanted() { // is auto-connect allowed right now?
+  return !!(S.autoConnect && st.saved && st.status === 'idle' && !st.userOff && document.visibilityState === 'visible' &&
+    navigator.bluetooth && navigator.bluetooth.getDevices);
+}
+function stopWatch() {
+  st.watching = false;
+  if (st.watchAc) { try { st.watchAc.abort(); } catch (e) { /* ignore */ } st.watchAc = null; }
+  if (st.watchOff) { st.watchOff(); st.watchOff = null; }
+  clearTimeout(st.pollTimer); st.pollTimer = null;
+}
+async function tryAuto() {
+  if (!autoWanted()) return;
+  const r = await connectSaved(true);
+  if (r !== 'ok') st.autoWait = Date.now() + 15000; // back off after a failed attempt
+}
+async function startWatch() {
+  st.watching = true;
+  try {
+    const dev = await findRemembered();
+    if (!dev || !autoWanted()) { stopWatch(); st.autoWait = Date.now() + 10000; return; }
+    if (dev.watchAdvertisements) { // connect the moment the sensor is heard
+      const ac = new AbortController(); st.watchAc = ac;
+      const onAd = () => { stopWatch(); tryAuto(); };
+      dev.addEventListener('advertisementreceived', onAd);
+      st.watchOff = () => dev.removeEventListener('advertisementreceived', onAd);
+      await dev.watchAdvertisements({ signal: ac.signal });
+    } else { // this Chrome cannot listen for the sensor, so try again every 20 s
+      st.pollTimer = setTimeout(() => { stopWatch(); tryAuto(); }, 20000);
+    }
+  } catch (e) { stopWatch(); st.autoWait = Date.now() + 20000; }
+}
+function autoCheck() { // called once a second
+  if (st.watching) { if (!autoWanted()) stopWatch(); return; }
+  if (autoWanted() && Date.now() >= st.autoWait) startWatch();
+}
+
 // mode: undefined = remembered sensor if possible, else picker; 'pick' = always show the picker; 'all' = picker with every Bluetooth device
 async function connect(mode) {
   if (!navigator.bluetooth) { toast('Bluetooth is not available in this browser'); return; }
   unlockAudio();
+  st.userOff = false; stopWatch();
   if (!mode) {
     const r = await connectSaved(false);
     if (r !== 'none') return;
@@ -346,7 +385,7 @@ async function reconnectLoop() {
   st.retrying = false;
 }
 function disconnect() {
-  st.manual = true; st.step = '';
+  st.manual = true; st.userOff = true; st.step = ''; stopWatch();
   if (st.status === 'demo') stopDemo();
   else if (st.device && st.device.gatt) { try { st.device.gatt.disconnect(); } catch (e) { /* ignore */ } }
   st.status = 'idle'; st.bpm = null; st.batt = null;
@@ -619,7 +658,7 @@ function renderConn() {
   const s = st.status, fresh = isFresh();
   $('#dot').className = 'dot ' + ((s === 'connected' || s === 'demo') ? (fresh ? 'ok' : 'warn') : (s === 'idle' ? 'off' : 'warn'));
   $('#connText').textContent = {
-    idle: st.saved ? `Not connected · saved: ${st.saved.name || 'sensor'}` : 'Not connected', choosing: 'Choose a device…', connecting: 'Connecting…' + (st.step ? ' ' + st.step : ''),
+    idle: st.saved ? (st.watching ? `Waiting for ${st.saved.name || 'sensor'}…` : `Not connected · saved: ${st.saved.name || 'sensor'}`) : 'Not connected', choosing: 'Choose a device…', connecting: 'Connecting…' + (st.step ? ' ' + st.step : ''),
     reconnecting: 'Reconnecting…' + (st.step ? ' ' + st.step : ''), connected: st.devName || 'Connected', demo: 'Demo mode'
   }[s];
   $('#batt').textContent = (st.batt != null && s === 'connected') ? ` · battery ${st.batt}%` : '';
@@ -701,6 +740,7 @@ function tick() {
     if (st.w && !st.w.pausedAt) st.w.samples.push([r1(elapsed(st.w, now)), st.bpm]);
   }
   checkAlerts(now, fresh);
+  autoCheck();
   if (st.w && ++st.tickCount % 10 === 0) saveDraft();
   renderConn();
   renderLive(true);
@@ -976,7 +1016,7 @@ async function init() {
   applyLayout();
   st.saved = getSaved();
   renderConn();
-  if (st.saved && S.autoConnect && navigator.bluetooth && navigator.bluetooth.getDevices) connectSaved(true);
+  if (st.saved && S.autoConnect && navigator.bluetooth && navigator.bluetooth.getDevices) connectSaved(true).then(r => { if (r !== 'ok') st.autoWait = Date.now() + 3000; });
   window.addEventListener('resize', () => { drawLive(); drawDetail(); });
   window.addEventListener('pagehide', saveDraft);
   setInterval(tick, 1000);
