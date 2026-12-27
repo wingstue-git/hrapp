@@ -866,7 +866,27 @@ async function restore(file) {
 }
 
 /* ---------- settings UI ---------- */
+async function renderDiag() {
+  const el = $('#diag'); if (!el) return;
+  const bt = navigator.bluetooth;
+  const gd = !!(bt && bt.getDevices);
+  const wa = typeof BluetoothDevice !== 'undefined' && !!BluetoothDevice.prototype.watchAdvertisements;
+  const L = [];
+  L.push(`Bluetooth in this browser: ${bt ? 'yes' : 'NO'}`);
+  L.push(`Remembered devices (getDevices): ${gd ? 'supported' : 'NOT supported'}`);
+  L.push(`Listening for the sensor (watchAdvertisements): ${wa ? 'supported' : 'not supported, so it retries every 20 s'}`);
+  if (gd && st.saved) {
+    const d = await findRemembered();
+    L.push(`Saved sensor in Chrome's permission list: ${d ? 'yes' : 'NO (tap "Choose another sensor" and pick it again)'}`);
+  }
+  L.push(`Auto-connect right now: ${st.watching ? 'waiting for the sensor' : autoWanted() ? 'about to start' : !S.autoConnect ? 'off in settings' : !st.saved ? 'no saved sensor' : st.userOff ? 'paused because you tapped Disconnect' : st.status !== 'idle' ? 'not needed (' + st.status + ')' : !gd ? 'unavailable (no remembered-device support)' : 'idle'}`);
+  el.textContent = L.join('\n');
+  const help = $('#diagHelp');
+  if (help) help.hidden = gd;
+}
+
 function renderSettings() {
+  renderDiag();
   for (let i = 1; i <= 5; i++) {
     $('#zin' + i).value = S.zones[i - 1];
     $('#zr' + i).textContent = zoneRangeText(i);

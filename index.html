@@ -144,6 +144,9 @@
     <p id="savedInfo" class="muted small"></p>
     <label class="chk"><input type="checkbox" id="autoConn"> Connect automatically when the remembered sensor is available</label>
     <button id="btnForget" class="btn sm">Forget remembered sensor</button>
+    <p class="muted small" style="margin:12px 0 4px">Auto-connect status</p>
+    <pre id="diag" class="muted small" style="white-space:pre-wrap;margin:0"></pre>
+    <p id="diagHelp" class="notice warn small" hidden>This browser doesn't support remembering Bluetooth devices, so the app can't connect by itself. On desktop Chrome you can try opening <b>chrome://flags/#enable-web-bluetooth-new-permissions-backend</b>, setting it to <b>Enabled</b>, relaunching Chrome, then choosing your sensor again. Otherwise tap <b>Connect</b> once per session.</p>
   </div>
 
   <div class="card">
