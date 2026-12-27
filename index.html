@@ -23,7 +23,6 @@
   </div>
   <div class="row linkrow">
     <button id="btnDemo" class="link">Demo mode</button>
-    <button id="btnPick" class="link" hidden>Choose another sensor</button>
     <button id="btnAllDev" class="link">Show all Bluetooth devices</button>
     <button id="btnArrange" class="link">Arrange layout</button>
     <button id="btnLayoutReset" class="link" hidden>Reset order</button>
@@ -140,16 +139,6 @@
   </div>
 
   <div class="card">
-    <h3>Heart rate sensor</h3>
-    <p id="savedInfo" class="muted small"></p>
-    <label class="chk"><input type="checkbox" id="autoConn"> Connect automatically when the remembered sensor is available</label>
-    <button id="btnForget" class="btn sm">Forget remembered sensor</button>
-    <p class="muted small" style="margin:12px 0 4px">Auto-connect status</p>
-    <pre id="diag" class="muted small" style="white-space:pre-wrap;margin:0"></pre>
-    <p id="diagHelp" class="notice warn small" hidden>This browser doesn't support remembering Bluetooth devices, so the app can't connect by itself. On desktop Chrome you can try opening <b>chrome://flags/#enable-web-bluetooth-new-permissions-backend</b>, setting it to <b>Enabled</b>, relaunching Chrome, then choosing your sensor again. Otherwise tap <b>Connect</b> once per session.</p>
-  </div>
-
-  <div class="card">
     <h3>Display</h3>
     <label class="chk"><input type="checkbox" id="keepAwake"> Keep screen on while connected</label>
     <p class="muted small">Needed for reliable Bluetooth: Android may pause the connection when the screen turns off.</p>
@@ -163,7 +152,7 @@
       <button id="btnWipe" class="btn sm danger">Delete all workouts</button>
     </div>
   </div>
-  <p class="muted small center">Heart Rate Monitor · data stays on this phone</p>
+  <p class="muted small center">Heart Rate Monitor · data stays on this phone<br><b id="verText"></b></p>
 </section>
 
 </main>

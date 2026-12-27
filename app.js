@@ -1,6 +1,9 @@
 (() => {
 'use strict';
 
+const APP_VERSION = '2.0.0';
+const APP_DATE = '2026-12-27';
+
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -42,7 +45,6 @@ const ZC = ['#64748b', '#94a3b8', '#3b82f6', '#22c55e', '#f59e0b', '#ef4444'];
 const DEFAULTS = {
   zv: 2, // zone-set version: bump to replace zones saved by older versions
   zones: [114, 126, 137, 149, 160],
-  autoConnect: true,
   alert: { on: true, lo: 2, hi: 2, delay: 10, repeat: 20, sound: true, vibrate: true },
   keepAwake: true,
   layout: { order: ['hr', 'graph', 'timers', 'stats', 'buttons', 'laps'], hidden: [] }
@@ -62,7 +64,6 @@ function loadSettings() {
     const j = JSON.parse(localStorage.getItem('hr.settings') || 'null');
     if (j) {
       if (j.zv === DEFAULTS.zv && Array.isArray(j.zones) && j.zones.length === 5 && j.zones.every(n => Number(n) > 0)) s.zones = j.zones.map(Number);
-      if (typeof j.autoConnect === 'boolean') s.autoConnect = j.autoConnect;
       if (j.alert) Object.assign(s.alert, j.alert);
       if (typeof j.keepAwake === 'boolean') s.keepAwake = j.keepAwake;
       s.layout = normLayout(j.layout);
@@ -235,33 +236,6 @@ async function attach() {
   renderConn();
 }
 
-/* ---------- remembered sensor ---------- */
-function getSaved() {
-  try { const j = JSON.parse(localStorage.getItem('hr.sensor') || 'null'); return j && (j.id || j.name) ? j : null; } catch (e) { return null; }
-}
-function setSaved(d) {
-  try { localStorage.setItem('hr.sensor', JSON.stringify({ id: d.id, name: d.name || '' })); } catch (e) { /* ignore */ }
-  st.saved = getSaved();
-}
-async function forgetSaved() {
-  const s = getSaved();
-  try { localStorage.removeItem('hr.sensor'); } catch (e) { /* ignore */ }
-  st.saved = null;
-  try { // also revoke Chrome's stored permission when supported
-    if (navigator.bluetooth && navigator.bluetooth.getDevices) {
-      for (const d of await navigator.bluetooth.getDevices()) if (!s || d.id === s.id || d.name === s.name) { if (d.forget) await d.forget(); }
-    }
-  } catch (e) { /* ignore */ }
-  renderConn(); renderSettings();
-}
-async function findRemembered() {
-  const s = getSaved();
-  if (!s || !navigator.bluetooth || !navigator.bluetooth.getDevices) return null;
-  try {
-    const list = await navigator.bluetooth.getDevices();
-    return list.find(d => s.id && d.id === s.id) || list.find(d => s.name && d.name === s.name) || null;
-  } catch (e) { return null; }
-}
 async function useDevice(dev) {
   st.manual = false;
   if (st.device && st.device !== dev) st.device.removeEventListener('gattserverdisconnected', onDisc);
@@ -269,101 +243,28 @@ async function useDevice(dev) {
   dev.removeEventListener('gattserverdisconnected', onDisc);
   dev.addEventListener('gattserverdisconnected', onDisc);
   await attach();
-  setSaved(dev);
-}
-function failCleanup() {
-  st.manual = true; // do not auto-retry a failed first connection
-  try { if (st.device && st.device.gatt && st.device.gatt.connected) st.device.gatt.disconnect(); } catch (x) { /* ignore */ }
-  st.status = 'idle'; st.step = ''; renderConn();
-}
-function connectError(e) {
-  const msg = (e && e.message) || String(e);
-  toast(/timed out/i.test(msg) ? `${msg}. Make sure the sensor is on and in range (for the watch: Broadcast Heart Rate screen), then try again.`
-    : /service/i.test(msg) ? "That device doesn't offer heart rate. On the watch, turn on Broadcast Heart Rate."
-    : `Couldn't connect: ${msg}`);
 }
 
-// Connect straight to the remembered sensor (no picker). Returns 'ok', 'fail' or 'none' (nothing remembered / not supported).
-async function connectSaved(silent) {
-  const dev = await findRemembered();
-  if (!dev) return 'none';
-  try {
-    st.status = 'connecting'; renderConn();
-    await useDevice(dev);
-    return 'ok';
-  } catch (e) {
-    failCleanup();
-    if (!silent) connectError(e);
-    return 'fail';
-  }
-}
-
-/* ---------- auto-connect when the remembered sensor appears ---------- */
-st.watching = false; st.userOff = false; st.autoWait = 0;
-function autoWanted() { // is auto-connect allowed right now?
-  return !!(S.autoConnect && st.saved && st.status === 'idle' && !st.userOff && document.visibilityState === 'visible' &&
-    navigator.bluetooth && navigator.bluetooth.getDevices);
-}
-function stopWatch() {
-  st.watching = false;
-  if (st.watchAc) { try { st.watchAc.abort(); } catch (e) { /* ignore */ } st.watchAc = null; }
-  if (st.watchOff) { st.watchOff(); st.watchOff = null; }
-  clearTimeout(st.pollTimer); st.pollTimer = null;
-}
-async function tryAuto() {
-  if (!autoWanted()) return;
-  const r = await connectSaved(true);
-  if (r !== 'ok') st.autoWait = Date.now() + 15000; // back off after a failed attempt
-}
-async function startWatch() {
-  st.watching = true;
-  try {
-    const dev = await findRemembered();
-    if (!dev || !autoWanted()) { stopWatch(); st.autoWait = Date.now() + 10000; return; }
-    if (dev.watchAdvertisements) { // connect the moment the sensor is heard
-      const ac = new AbortController(); st.watchAc = ac;
-      const onAd = () => { stopWatch(); tryAuto(); };
-      dev.addEventListener('advertisementreceived', onAd);
-      st.watchOff = () => dev.removeEventListener('advertisementreceived', onAd);
-      await dev.watchAdvertisements({ signal: ac.signal });
-    } else { // this Chrome cannot listen for the sensor, so try again every 20 s
-      st.pollTimer = setTimeout(() => { stopWatch(); tryAuto(); }, 20000);
-    }
-  } catch (e) { stopWatch(); st.autoWait = Date.now() + 20000; }
-}
-function autoCheck() { // called once a second
-  if (st.watching) { if (!autoWanted()) stopWatch(); return; }
-  if (autoWanted() && Date.now() >= st.autoWait) startWatch();
-}
-
-// mode: undefined = remembered sensor if possible, else picker; 'pick' = always show the picker; 'all' = picker with every Bluetooth device
-async function connect(mode) {
+async function connect(showAll) {
   if (!navigator.bluetooth) { toast('Bluetooth is not available in this browser'); return; }
   unlockAudio();
-  st.userOff = false; stopWatch();
-  if (!mode) {
-    const r = await connectSaved(false);
-    if (r !== 'none') return;
-  }
-  const saved = getSaved();
-  let opts;
-  if (mode === 'all') opts = { acceptAllDevices: true, optionalServices: ['heart_rate', 'battery_service'] };
-  else if (!mode && saved && saved.name) // browsers without remembered devices: picker lists only your sensor
-    opts = { filters: [{ name: saved.name }], optionalServices: ['heart_rate', 'battery_service'] };
-  else opts = { filters: [{ services: ['heart_rate'] }], optionalServices: ['battery_service'] };
   let picked = false;
   try {
     st.status = 'choosing'; renderConn();
-    const dev = await navigator.bluetooth.requestDevice(opts);
+    const dev = await navigator.bluetooth.requestDevice(showAll
+      ? { acceptAllDevices: true, optionalServices: ['heart_rate', 'battery_service'] }
+      : { filters: [{ services: ['heart_rate'] }], optionalServices: ['battery_service'] });
     picked = true;
     await useDevice(dev);
   } catch (e) {
-    failCleanup();
-    if (!picked && e && e.name === 'NotFoundError') {
-      if (!mode && saved) toast(`Couldn't find ${saved.name || 'your saved sensor'}. Turn it on, or tap “Choose another sensor”.`);
-      return; // picker closed or nothing found
-    }
-    connectError(e);
+    st.manual = true; // do not auto-retry a failed first connection
+    try { if (st.device && st.device.gatt && st.device.gatt.connected) st.device.gatt.disconnect(); } catch (x) { /* ignore */ }
+    st.status = 'idle'; st.step = ''; renderConn();
+    if (!picked && e && e.name === 'NotFoundError') return; // picker was closed
+    const msg = (e && e.message) || String(e);
+    toast(/timed out/i.test(msg) ? `${msg}. Make sure the sensor is on and in range (for the watch: Broadcast Heart Rate screen), then try again.`
+      : /service/i.test(msg) ? "That device doesn't offer heart rate. On the watch, turn on Broadcast Heart Rate."
+      : `Couldn't connect: ${msg}`);
   }
 }
 
@@ -385,7 +286,7 @@ async function reconnectLoop() {
   st.retrying = false;
 }
 function disconnect() {
-  st.manual = true; st.userOff = true; st.step = ''; stopWatch();
+  st.manual = true; st.step = '';
   if (st.status === 'demo') stopDemo();
   else if (st.device && st.device.gatt) { try { st.device.gatt.disconnect(); } catch (e) { /* ignore */ } }
   st.status = 'idle'; st.bpm = null; st.batt = null;
@@ -658,7 +559,7 @@ function renderConn() {
   const s = st.status, fresh = isFresh();
   $('#dot').className = 'dot ' + ((s === 'connected' || s === 'demo') ? (fresh ? 'ok' : 'warn') : (s === 'idle' ? 'off' : 'warn'));
   $('#connText').textContent = {
-    idle: st.saved ? (st.watching ? `Waiting for ${st.saved.name || 'sensor'}…` : `Not connected · saved: ${st.saved.name || 'sensor'}`) : 'Not connected', choosing: 'Choose a device…', connecting: 'Connecting…' + (st.step ? ' ' + st.step : ''),
+    idle: 'Not connected', choosing: 'Choose a device…', connecting: 'Connecting…' + (st.step ? ' ' + st.step : ''),
     reconnecting: 'Reconnecting…' + (st.step ? ' ' + st.step : ''), connected: st.devName || 'Connected', demo: 'Demo mode'
   }[s];
   $('#batt').textContent = (st.batt != null && s === 'connected') ? ` · battery ${st.batt}%` : '';
@@ -667,7 +568,6 @@ function renderConn() {
   btn.disabled = s === 'choosing';
   $('#btnDemo').hidden = s !== 'idle';
   $('#btnAllDev').hidden = s !== 'idle';
-  $('#btnPick').hidden = !(s === 'idle' && st.saved);
 }
 
 function renderLive(withGraph) {
@@ -740,7 +640,6 @@ function tick() {
     if (st.w && !st.w.pausedAt) st.w.samples.push([r1(elapsed(st.w, now)), st.bpm]);
   }
   checkAlerts(now, fresh);
-  autoCheck();
   if (st.w && ++st.tickCount % 10 === 0) saveDraft();
   renderConn();
   renderLive(true);
@@ -866,27 +765,8 @@ async function restore(file) {
 }
 
 /* ---------- settings UI ---------- */
-async function renderDiag() {
-  const el = $('#diag'); if (!el) return;
-  const bt = navigator.bluetooth;
-  const gd = !!(bt && bt.getDevices);
-  const wa = typeof BluetoothDevice !== 'undefined' && !!BluetoothDevice.prototype.watchAdvertisements;
-  const L = [];
-  L.push(`Bluetooth in this browser: ${bt ? 'yes' : 'NO'}`);
-  L.push(`Remembered devices (getDevices): ${gd ? 'supported' : 'NOT supported'}`);
-  L.push(`Listening for the sensor (watchAdvertisements): ${wa ? 'supported' : 'not supported, so it retries every 20 s'}`);
-  if (gd && st.saved) {
-    const d = await findRemembered();
-    L.push(`Saved sensor in Chrome's permission list: ${d ? 'yes' : 'NO (tap "Choose another sensor" and pick it again)'}`);
-  }
-  L.push(`Auto-connect right now: ${st.watching ? 'waiting for the sensor' : autoWanted() ? 'about to start' : !S.autoConnect ? 'off in settings' : !st.saved ? 'no saved sensor' : st.userOff ? 'paused because you tapped Disconnect' : st.status !== 'idle' ? 'not needed (' + st.status + ')' : !gd ? 'unavailable (no remembered-device support)' : 'idle'}`);
-  el.textContent = L.join('\n');
-  const help = $('#diagHelp');
-  if (help) help.hidden = gd;
-}
-
 function renderSettings() {
-  renderDiag();
+  $('#verText').textContent = `Version ${APP_VERSION} · ${APP_DATE}`;
   for (let i = 1; i <= 5; i++) {
     $('#zin' + i).value = S.zones[i - 1];
     $('#zr' + i).textContent = zoneRangeText(i);
@@ -896,9 +776,6 @@ function renderSettings() {
   $('#aDelay').value = A.delay; $('#aRepeat').value = A.repeat;
   $('#aSound').checked = A.sound; $('#aVib').checked = A.vibrate;
   $('#keepAwake').checked = S.keepAwake;
-  $('#autoConn').checked = S.autoConnect;
-  $('#savedInfo').textContent = st.saved ? `Remembered sensor: ${st.saved.name || 'unnamed sensor'}` : 'No sensor remembered yet. It is saved after your first successful connection.';
-  $('#btnForget').disabled = !st.saved;
   DB.all().then(l => { $('#storeInfo').textContent = `${l.length} workout${l.length === 1 ? '' : 's'} saved on this phone. Use Backup in History to keep a copy.`; }).catch(() => {});
 }
 
@@ -992,10 +869,7 @@ async function init() {
 
   $('#btnConnect').onclick = () => (st.status === 'idle' ? connect() : disconnect());
   $('#btnDemo').onclick = startDemo;
-  $('#btnAllDev').onclick = () => connect('all');
-  $('#btnPick').onclick = () => connect('pick');
-  $('#btnForget').onclick = async () => { await forgetSaved(); toast('Saved sensor forgotten'); };
-  $('#autoConn').onchange = () => { S.autoConnect = $('#autoConn').checked; saveSettings(); };
+  $('#btnAllDev').onclick = () => connect(true);
   $('#btnArrange').onclick = () => { arranging = !arranging; applyLayout(); };
   $('#btnLayoutReset').onclick = () => { S.layout = clone(DEFAULTS.layout); saveSettings(); applyLayout(); };
   $('#btnStart').onclick = startWorkout;
@@ -1034,9 +908,7 @@ async function init() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
   applyLayout();
-  st.saved = getSaved();
-  renderConn();
-  if (st.saved && S.autoConnect && navigator.bluetooth && navigator.bluetooth.getDevices) connectSaved(true).then(r => { if (r !== 'ok') st.autoWait = Date.now() + 3000; });
+  try { localStorage.removeItem('hr.sensor'); } catch (e) { /* ignore */ }
   window.addEventListener('resize', () => { drawLive(); drawDetail(); });
   window.addEventListener('pagehide', saveDraft);
   setInterval(tick, 1000);
