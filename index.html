@@ -23,6 +23,7 @@
   </div>
   <div class="row linkrow">
     <button id="btnDemo" class="link">Demo mode</button>
+    <button id="btnPick" class="link" hidden>Choose another sensor</button>
     <button id="btnAllDev" class="link">Show all Bluetooth devices</button>
     <button id="btnArrange" class="link">Arrange layout</button>
     <button id="btnLayoutReset" class="link" hidden>Reset order</button>
@@ -117,7 +118,7 @@
     <div class="zrow"><span class="zdot" style="background:#22c55e"></span><label for="zin3">Zone 3 · Aerobic</label><input id="zin3" type="number" inputmode="numeric" min="30" max="250"><span class="zrange" id="zr3"></span></div>
     <div class="zrow"><span class="zdot" style="background:#f59e0b"></span><label for="zin4">Zone 4 · Threshold</label><input id="zin4" type="number" inputmode="numeric" min="30" max="250"><span class="zrange" id="zr4"></span></div>
     <div class="zrow"><span class="zdot" style="background:#ef4444"></span><label for="zin5">Zone 5 · Maximum</label><input id="zin5" type="number" inputmode="numeric" min="30" max="250"><span class="zrange" id="zr5"></span></div>
-    <button id="zReset" class="btn sm">Reset to defaults (89 / 106 / 124 / 142 / 159)</button>
+    <button id="zReset" class="btn sm">Reset to defaults (114 / 126 / 137 / 149 / 160)</button>
   </div>
 
   <div class="card">
@@ -136,6 +137,13 @@
     <label class="chk"><input type="checkbox" id="aSound"> Sound</label>
     <label class="chk"><input type="checkbox" id="aVib"> Vibration</label>
     <button id="aTest" class="btn sm">Test alert</button>
+  </div>
+
+  <div class="card">
+    <h3>Heart rate sensor</h3>
+    <p id="savedInfo" class="muted small"></p>
+    <label class="chk"><input type="checkbox" id="autoConn"> Connect to the remembered sensor when the app opens</label>
+    <button id="btnForget" class="btn sm">Forget remembered sensor</button>
   </div>
 
   <div class="card">
