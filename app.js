@@ -1,8 +1,8 @@
 (() => {
 'use strict';
 
-const APP_VERSION = '2.0.0';
-const APP_DATE = '2026-12-27';
+const APP_VERSION = '2.0.1';
+const APP_DATE = '2026-12-28';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -478,7 +478,8 @@ function drawGraph(cv, pts, o) {
   if (pts.length > 1500) { const k = Math.ceil(pts.length / 1500); pts = pts.filter((_, i) => i % k === 0); }
   let mn = Infinity, mx = -Infinity;
   for (const p of pts) { if (p[1] < mn) mn = p[1]; if (p[1] > mx) mx = p[1]; }
-  let lo = zones[0] - 8, hi = zones[4] + 16;
+  // fixed 100 bpm window centred on the zones, so the zone bands keep the same size (it only grows if the data goes outside it)
+  let lo = Math.round((zones[0] + zones[4]) / 2 / 10) * 10 - 50, hi = lo + 100;
   if (isFinite(mn)) { lo = Math.min(lo, mn - 5); hi = Math.max(hi, mx + 8); }
   lo = Math.floor(lo / 10) * 10; hi = Math.ceil(hi / 10) * 10;
 
@@ -587,8 +588,8 @@ function renderLive(withGraph) {
     el.classList.toggle('on', z === i + 1);
   });
   const tl = $('#targetLine');
-  if (S.alert.on) { const T = targetRange(); tl.hidden = false; tl.textContent = `Alert target: ${T.label} (${T.rng})`; }
-  else tl.hidden = true;
+  if (S.alert.on) { const T = targetRange(); tl.textContent = `Alert target: ${T.label} (${T.rng})`; }
+  else tl.textContent = '\u00a0'; // keep the line's space so the card never changes height
 
   const w = st.w;
   const paused = !!(w && w.pausedAt);

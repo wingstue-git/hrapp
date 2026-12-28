@@ -1,4 +1,4 @@
-const CACHE = 'hr-monitor-v2.0.0';
+const CACHE = 'hr-monitor-v2.0.1';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

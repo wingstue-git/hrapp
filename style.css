@@ -59,12 +59,13 @@ h3 { margin: 0 0 6px; font-size: 16px; }
 @keyframes flash { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 
 /* HR card */
-.card.hr { background: var(--card); background: color-mix(in srgb, var(--zc) 16%, var(--card)); border-color: color-mix(in srgb, var(--zc) 55%, var(--line)); padding: 14px 12px 16px; }
+.card.hr { background: var(--card); background: color-mix(in srgb, var(--zc) 16%, var(--card)); border-color: color-mix(in srgb, var(--zc) 55%, var(--line)); padding: 4px 12px 14px; }
 .bpmwrap { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
-#bpm { font-size: clamp(96px, 34vw, 170px); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--zc); letter-spacing: -2px; }
+#bpm { font-size: clamp(96px, 34vw, 170px); line-height: .86; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--zc); letter-spacing: -2px; }
 .unit { color: var(--muted); font-size: 20px; font-weight: 600; }
-.zonelabel { text-align: center; font-size: 20px; font-weight: 700; margin-top: 2px; }
-.zonebar { display: flex; gap: 4px; margin-top: 12px; }
+.zonelabel { text-align: center; font-size: 15px; font-weight: 600; margin-top: 0; height: 1.4em; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#targetLine { height: 1.4em; line-height: 1.4; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zonebar { display: flex; gap: 4px; margin-top: 8px; }
 .zonebar i { flex: 1; height: 12px; border-radius: 6px; background: #2a3544; opacity: .6; transition: opacity .2s; }
 .zonebar i.on { opacity: 1; box-shadow: 0 0 10px currentColor; }
 
